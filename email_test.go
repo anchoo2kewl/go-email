@@ -296,9 +296,11 @@ func TestSMTPAccountPerDomain(t *testing.T) {
 			t.Errorf("%s uses %s, want %s", from, got, want)
 		}
 	}
-	cfg.Accounts["b.example"] = SMTPAccount{Username: "no-password"}
-	if _, err := NewSMTPSender(cfg); err == nil {
-		t.Error("an account without a password must be rejected")
+	for domain, a := range map[string]SMTPAccount{"b.example": {Username: "no-password"}, "b.example ": {Username: "u", Password: "p"}, "B.example": {Username: "u", Password: "p"}} {
+		cfg.Accounts = map[string]SMTPAccount{domain: a}
+		if _, err := NewSMTPSender(cfg); err == nil {
+			t.Errorf("account %q must be rejected", domain)
+		}
 	}
 	mime, err := buildMIME(Message{From: Address{Email: "x@a.example"}, To: []Address{{Email: "y@b.example"}}, Subject: "s", Text: "t"})
 	if err != nil || !strings.Contains(string(mime), "@a.example>\r\n") {
