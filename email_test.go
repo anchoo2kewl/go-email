@@ -296,7 +296,7 @@ func TestSMTPAccountPerDomain(t *testing.T) {
 			t.Errorf("%s uses %s, want %s", from, got, want)
 		}
 	}
-	for domain, a := range map[string]SMTPAccount{"b.example": {Username: "no-password"}, "b.example ": {Username: "u", Password: "p"}, "B.example": {Username: "u", Password: "p"}} {
+	for domain, a := range map[string]SMTPAccount{"b.example": {Username: "no-password"}, "b.example ": {Username: "u", Password: "p"}, "u@b.example": {Username: "u", Password: "p"}, "B.example": {Username: "u", Password: "p"}} {
 		cfg.Accounts = map[string]SMTPAccount{domain: a}
 		if _, err := NewSMTPSender(cfg); err == nil {
 			t.Errorf("account %q must be rejected", domain)

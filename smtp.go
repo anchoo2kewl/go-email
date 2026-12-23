@@ -53,7 +53,7 @@ func NewSMTPSender(cfg SMTPConfig) (*SMTPSender, error) {
 		return nil, errors.New("smtp username and password are required")
 	}
 	for domain, a := range cfg.Accounts {
-		if domain == "" || domain != strings.ToLower(strings.TrimSpace(domain)) || a.Username == "" || a.Password == "" {
+		if domain == "" || strings.ContainsAny(domain, "@ \t") || domain != strings.ToLower(domain) || a.Username == "" || a.Password == "" {
 			return nil, fmt.Errorf("smtp account %q needs a lowercase domain, a username and a password", domain)
 		}
 	}
