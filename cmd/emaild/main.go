@@ -8,6 +8,7 @@
 //	SMTP_PORT              default 587 (use 465 for implicit TLS)
 //	SMTP_USERNAME          required
 //	SMTP_PASSWORD          required
+//	SMTP_ACCOUNTS          JSON logins per sender domain: {"example.com":{"username":"","password":""}}
 //	SMTP_SKIP_VERIFY       "true" disables TLS cert verification (dev only)
 //	MAX_BODY_KB            default 256
 //	COOKIE_SECURE          "true" marks session cookies Secure (default true)
@@ -31,6 +32,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -57,11 +59,18 @@ func main() {
 	if err != nil {
 		log.Fatalf("invalid SMTP_PORT: %v", err)
 	}
+	var accounts map[string]goemail.SMTPAccount
+	if v := os.Getenv("SMTP_ACCOUNTS"); v != "" {
+		if err := json.Unmarshal([]byte(v), &accounts); err != nil {
+			log.Fatal("SMTP_ACCOUNTS is not valid JSON") // The error text can contain a password.
+		}
+	}
 	sender, err := goemail.NewSMTPSender(goemail.SMTPConfig{
 		Host:               requireEnv("SMTP_HOST"),
 		Port:               smtpPort,
 		Username:           requireEnv("SMTP_USERNAME"),
 		Password:           requireEnv("SMTP_PASSWORD"),
+		Accounts:           accounts,
 		InsecureSkipVerify: os.Getenv("SMTP_SKIP_VERIFY") == "true",
 	})
 	if err != nil {

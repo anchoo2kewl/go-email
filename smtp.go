@@ -16,8 +16,24 @@ type SMTPConfig struct {
 	Port     int    // 587 (STARTTLS) or 465 (implicit TLS)
 	Username string
 	Password string
+	// Accounts gives a sender domain its own login. Other domains use Username and Password.
+	Accounts map[string]SMTPAccount
 	// InsecureSkipVerify is for dev/staging only. Leave false in production.
 	InsecureSkipVerify bool
+}
+
+// SMTPAccount is the mailbox login for one sender domain.
+type SMTPAccount struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// account returns the login for the domain of the From address.
+func (c SMTPConfig) account(from string) SMTPAccount {
+	if a, ok := c.Accounts[parseFromDomain(from)]; ok {
+		return a
+	}
+	return SMTPAccount{Username: c.Username, Password: c.Password}
 }
 
 // SMTPSender is a Sender that relays via SMTP with STARTTLS or implicit TLS.
@@ -36,6 +52,11 @@ func NewSMTPSender(cfg SMTPConfig) (*SMTPSender, error) {
 	if cfg.Username == "" || cfg.Password == "" {
 		return nil, errors.New("smtp username and password are required")
 	}
+	for domain, a := range cfg.Accounts {
+		if domain == "" || strings.ContainsAny(domain, "@ \t") || domain != strings.ToLower(domain) || a.Username == "" || a.Password == "" {
+			return nil, fmt.Errorf("smtp account %q needs a lowercase domain, a username and a password", domain)
+		}
+	}
 	return &SMTPSender{cfg: cfg}, nil
 }
 
@@ -47,7 +68,8 @@ func (s *SMTPSender) Send(msg Message) error {
 		return fmt.Errorf("building message: %w", err)
 	}
 
-	auth := smtp.PlainAuth("", s.cfg.Username, s.cfg.Password, s.cfg.Host)
+	account := s.cfg.account(msg.From.Email)
+	auth := smtp.PlainAuth("", account.Username, account.Password, s.cfg.Host)
 	to := make([]string, 0, len(msg.To))
 	for _, r := range msg.To {
 		to = append(to, r.Email)
@@ -162,7 +184,7 @@ func buildMIME(m Message) ([]byte, error) {
 	b.WriteString("Subject: " + encodeHeader(m.Subject) + "\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
 	b.WriteString("Date: " + time.Now().UTC().Format(time.RFC1123Z) + "\r\n")
-	b.WriteString("Message-ID: <" + randomHex(16) + "@goemail.local>\r\n")
+	b.WriteString("Message-ID: <" + randomHex(16) + "@" + parseFromDomain(m.From.Email) + ">\r\n")
 
 	switch {
 	case m.HTML != "" && m.Text != "":

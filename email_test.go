@@ -285,3 +285,25 @@ func TestEncodeHeader_Unicode(t *testing.T) {
 		t.Errorf("expected Q-encoded header, got %q", got)
 	}
 }
+
+func TestSMTPAccountPerDomain(t *testing.T) {
+	cfg := SMTPConfig{Host: "h", Username: "default", Password: "p", Accounts: map[string]SMTPAccount{"a.example": {Username: "own", Password: "q"}}}
+	if _, err := NewSMTPSender(cfg); err != nil {
+		t.Fatal(err)
+	}
+	for from, want := range map[string]string{"x@A.example": "own", "x@b.example": "default", "x@sub.a.example": "default"} {
+		if got := cfg.account(from).Username; got != want {
+			t.Errorf("%s uses %s, want %s", from, got, want)
+		}
+	}
+	for domain, a := range map[string]SMTPAccount{"b.example": {Username: "no-password"}, "b.example ": {Username: "u", Password: "p"}, "u@b.example": {Username: "u", Password: "p"}, "B.example": {Username: "u", Password: "p"}} {
+		cfg.Accounts = map[string]SMTPAccount{domain: a}
+		if _, err := NewSMTPSender(cfg); err == nil {
+			t.Errorf("account %q must be rejected", domain)
+		}
+	}
+	mime, err := buildMIME(Message{From: Address{Email: "x@a.example"}, To: []Address{{Email: "y@b.example"}}, Subject: "s", Text: "t"})
+	if err != nil || !strings.Contains(string(mime), "@a.example>\r\n") {
+		t.Errorf("Message-ID must use the sender domain: %v", err)
+	}
+}
